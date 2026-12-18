@@ -30,3 +30,7 @@ out/
 .sts4-cache/
 bin/
 .apt_generated/
+
+# Local requirements
+requerimientos.md
+
