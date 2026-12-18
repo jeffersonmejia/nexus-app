@@ -1,17 +1,19 @@
 package ec.edu.espe.pa.nexus.service;
 
+import ec.edu.espe.pa.nexus.config.CacheConfig;
 import ec.edu.espe.pa.nexus.dto.WorkspaceDtos.*;
 import ec.edu.espe.pa.nexus.entity.*;
 import ec.edu.espe.pa.nexus.exception.*;
 import ec.edu.espe.pa.nexus.mapper.WorkspaceMapper;
 import ec.edu.espe.pa.nexus.repository.*;
 import ec.edu.espe.pa.nexus.security.CurrentUser;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -19,6 +21,10 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class WorkspaceService {
     private static final Set<String> TASK_SORT_FIELDS = Set.of("id", "code", "title", "course", "date", "time", "priority", "done", "createdAt");
+    private static final Sort PROJECTS_SORT = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+    private static final Sort DOCUMENTS_SORT = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+    private static final Sort SCHEDULE_SORT = Sort.by(Sort.Order.asc("date"), Sort.Order.asc("startTime"), Sort.Order.asc("id"));
+
     private final TaskRepository tasks;
     private final ProjectRepository projects;
     private final DocumentRepository documents;
@@ -79,13 +85,20 @@ public class WorkspaceService {
     @Transactional
     public void deleteTask(Long id) { tasks.delete(requireTask(id)); }
 
-    public List<ProjectResponse> projects() {
-        return projects.findAllByOwnerIdOrderByCreatedAtDesc(currentUser.id()).stream()
-                .map(mapper::toProjectResponse).toList();
+    @Cacheable(
+            value = CacheConfig.PROJECTS,
+            key = "#root.target.currentOwnerId() + ':' + #page + ':' + #size",
+            condition = "#page >= 0 && #size > 0 && #size <= 100"
+    )
+    public PageResponse<ProjectResponse> projects(int page, int size) {
+        Pageable pageable = PaginationValidator.of(page, size, PROJECTS_SORT);
+        return PageResponse.from(projects.findAllByOwnerId(currentUser.id(), pageable).map(mapper::toProjectResponse));
     }
+
     public ProjectResponse project(Long id) { return mapper.toProjectResponse(requireProject(id)); }
 
     @Transactional
+    @CacheEvict(value = CacheConfig.PROJECTS, allEntries = true)
     public ProjectResponse createProject(ProjectRequest request) {
         WorkspaceProject project = new WorkspaceProject();
         project.setOwner(owner());
@@ -94,6 +107,7 @@ public class WorkspaceService {
     }
 
     @Transactional
+    @CacheEvict(value = CacheConfig.PROJECTS, allEntries = true)
     public ProjectResponse updateProject(Long id, ProjectRequest request) {
         WorkspaceProject project = requireProject(id);
         mapper.apply(project, request);
@@ -101,15 +115,23 @@ public class WorkspaceService {
     }
 
     @Transactional
+    @CacheEvict(value = CacheConfig.PROJECTS, allEntries = true)
     public void deleteProject(Long id) { projects.delete(requireProject(id)); }
 
-    public List<DocumentResponse> documents() {
-        return documents.findAllByOwnerIdOrderByCreatedAtDesc(currentUser.id()).stream()
-                .map(mapper::toDocumentResponse).toList();
+    @Cacheable(
+            value = CacheConfig.DOCUMENTS,
+            key = "#root.target.currentOwnerId() + ':' + #page + ':' + #size",
+            condition = "#page >= 0 && #size > 0 && #size <= 100"
+    )
+    public PageResponse<DocumentResponse> documents(int page, int size) {
+        Pageable pageable = PaginationValidator.of(page, size, DOCUMENTS_SORT);
+        return PageResponse.from(documents.findAllByOwnerId(currentUser.id(), pageable).map(mapper::toDocumentResponse));
     }
+
     public DocumentResponse document(Long id) { return mapper.toDocumentResponse(requireDocument(id)); }
 
     @Transactional
+    @CacheEvict(value = CacheConfig.DOCUMENTS, allEntries = true)
     public DocumentResponse createDocument(DocumentRequest request) {
         WorkspaceDocument document = mapper.toDocument(request);
         document.setOwner(owner());
@@ -117,11 +139,18 @@ public class WorkspaceService {
     }
 
     @Transactional
+    @CacheEvict(value = CacheConfig.DOCUMENTS, allEntries = true)
     public void deleteDocument(Long id) { documents.delete(requireDocument(id)); }
 
-    public List<ScheduleEventResponse> scheduleEvents() {
-        return scheduleEvents.findAllByOwnerIdOrderByDateAscStartTimeAsc(currentUser.id()).stream()
-                .map(mapper::toScheduleEventResponse).toList();
+    @Cacheable(
+            value = CacheConfig.SCHEDULE,
+            key = "#root.target.currentOwnerId() + ':' + #page + ':' + #size",
+            condition = "#page >= 0 && #size > 0 && #size <= 100"
+    )
+    public PageResponse<ScheduleEventResponse> scheduleEvents(int page, int size) {
+        Pageable pageable = PaginationValidator.of(page, size, SCHEDULE_SORT);
+        return PageResponse.from(
+                scheduleEvents.findAllByOwnerId(currentUser.id(), pageable).map(mapper::toScheduleEventResponse));
     }
 
     public ScheduleEventResponse scheduleEvent(Long id) {
@@ -129,6 +158,7 @@ public class WorkspaceService {
     }
 
     @Transactional
+    @CacheEvict(value = CacheConfig.SCHEDULE, allEntries = true)
     public ScheduleEventResponse createScheduleEvent(ScheduleEventRequest request) {
         ScheduleEvent event = new ScheduleEvent();
         event.setOwner(owner());
@@ -138,6 +168,7 @@ public class WorkspaceService {
     }
 
     @Transactional
+    @CacheEvict(value = CacheConfig.SCHEDULE, allEntries = true)
     public ScheduleEventResponse updateScheduleEvent(Long id, ScheduleEventRequest request) {
         ScheduleEvent event = requireScheduleEvent(id);
         mapper.apply(event, request);
@@ -146,8 +177,13 @@ public class WorkspaceService {
     }
 
     @Transactional
+    @CacheEvict(value = CacheConfig.SCHEDULE, allEntries = true)
     public void deleteScheduleEvent(Long id) {
         scheduleEvents.delete(requireScheduleEvent(id));
+    }
+
+    public Long currentOwnerId() {
+        return currentUser.id();
     }
 
     private UserAccount owner() {
@@ -190,7 +226,8 @@ public class WorkspaceService {
     }
 
     private Pageable normalize(Pageable pageable) {
-        if (pageable.getPageSize() > 100) throw new BadRequestException("El tamaño máximo de página es 100");
+        if (pageable.getPageSize() > PaginationValidator.MAX_SIZE)
+            throw new BadRequestException("El tamaño máximo de página es " + PaginationValidator.MAX_SIZE);
         for (Sort.Order order : pageable.getSort()) {
             if (!TASK_SORT_FIELDS.contains(order.getProperty()))
                 throw new BadRequestException("Campo de ordenamiento no permitido: " + order.getProperty());

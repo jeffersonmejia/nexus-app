@@ -1,6 +1,7 @@
 package ec.edu.espe.pa.nexus.controller;
 
 import ec.edu.espe.pa.nexus.dto.WorkspaceDtos.*;
+import ec.edu.espe.pa.nexus.service.PaginationValidator;
 import ec.edu.espe.pa.nexus.service.WorkspaceService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Pageable;
@@ -10,7 +11,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
-import java.util.List;
 
 @Controller
 @ResponseBody
@@ -44,7 +44,12 @@ public class WorkspaceController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/projects") public List<ProjectResponse> projects() { return service.projects(); }
+    @GetMapping("/projects")
+    public PageResponse<ProjectResponse> projects(
+            @RequestParam(defaultValue = "" + PaginationValidator.DEFAULT_PAGE) int page,
+            @RequestParam(defaultValue = "" + PaginationValidator.DEFAULT_SIZE) int size) {
+        return service.projects(page, size);
+    }
     @GetMapping("/projects/{id}") public ProjectResponse project(@PathVariable Long id) { return service.project(id); }
     @PostMapping("/projects")
     public ResponseEntity<ProjectResponse> createProject(@Valid @RequestBody ProjectRequest request) {
@@ -61,7 +66,12 @@ public class WorkspaceController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/documents") public List<DocumentResponse> documents() { return service.documents(); }
+    @GetMapping("/documents")
+    public PageResponse<DocumentResponse> documents(
+            @RequestParam(defaultValue = "" + PaginationValidator.DEFAULT_PAGE) int page,
+            @RequestParam(defaultValue = "" + PaginationValidator.DEFAULT_SIZE) int size) {
+        return service.documents(page, size);
+    }
     @GetMapping("/documents/{id}") public DocumentResponse document(@PathVariable Long id) { return service.document(id); }
     @PostMapping("/documents")
     public ResponseEntity<DocumentResponse> createDocument(@Valid @RequestBody DocumentRequest request) {
@@ -75,7 +85,11 @@ public class WorkspaceController {
     }
 
     @GetMapping("/schedule")
-    public List<ScheduleEventResponse> schedule() { return service.scheduleEvents(); }
+    public PageResponse<ScheduleEventResponse> schedule(
+            @RequestParam(defaultValue = "" + PaginationValidator.DEFAULT_PAGE) int page,
+            @RequestParam(defaultValue = "" + PaginationValidator.DEFAULT_SIZE) int size) {
+        return service.scheduleEvents(page, size);
+    }
 
     @GetMapping("/schedule/{id}")
     public ScheduleEventResponse scheduleEvent(@PathVariable Long id) {
