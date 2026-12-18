@@ -242,12 +242,16 @@ function App() {
       load("/tasks", tasks, setTasks),
       load("/projects", projects, setProjects),
       load("/documents", files, setFiles),
-      api.get("/schedule").then(({ data }) => setScheduleEvents(data)),
+      api.get("/schedule").then(({ data }) => {
+        const items = Array.isArray(data) ? data : (data.content ?? []);
+        setScheduleEvents(items);
+      }),
       api.get("/assistant/messages").then(({ data }) => {
-        if (data.length)
+        const items = Array.isArray(data) ? data : (data.content ?? []);
+        if (items.length)
           setMessages([
             initialMessages[0],
-            ...data.flatMap((message) => [
+            ...items.flatMap((message) => [
               { role: "user", text: message.question },
               { role: "assistant", text: message.answer },
             ]),
@@ -448,10 +452,14 @@ function App() {
     if (typeof eventOrQuestion !== "string") setInput("");
     setSending(true);
     try {
-      const { data } = await api.post("/assistant/messages", {
-        question: userText,
-        context,
-      });
+      const { data } = await api.post(
+        "/assistant/messages",
+        {
+          question: userText,
+          context,
+        },
+        { timeout: 45000 },
+      );
       setMessages((v) => [...v, { role: "assistant", text: data.answer }]);
     } catch (error) {
       const message =
